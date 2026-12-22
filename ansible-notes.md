@@ -244,4 +244,253 @@
 - ansible-playbook playbooks/variablesdemo-playbook.yml --ask-become-pass
 - git --version
 
-~
+# Variable declaration method in ansible
+
+      - variable inside a playbook (vars)
+      - variable using vars_files
+      - variables using vars_prompt
+      - varible using command line  --extra-vars
+         - cli execution :  ansible-playbook -i inventory/hosts.ini  playbooks/variable_promptdemo.yml -e "package_name=tomcat username=aayush service_name=tomcatservice"
+          - passing 3 variable values  package_name  username service_name
+
+           - passing json
+             ansible-playbook -i inventory/hosts.ini  playbooks/variable_promptdemo.yml -e '{"package_name":"httpd", "username":"vegeta" , "service_name":"httpdsvc"}'
+
+            ### example  vars_prompt
+
+           ---
+            - name: Variable demo using vars file
+            hosts: localservers
+            connection: local
+
+            vars_prompt:
+                - name: username
+                prompt: Enter username
+
+                - name: package_name
+                prompt: Enter package name
+
+                - name: service_name
+                prompt: enter service name
+
+            tasks:
+
+                - name: Display variables
+                debug:
+                    msg :  "Installing {{ package_name }} for {{ username }}"
+
+                - name: Display Service
+                debug:
+                    msg: "Service name is {{ service_name }}"
+
+## var cli execution
+
+     ---
+            - name: Variable demo using vars file
+            hosts: localservers
+            connection: local
+
+
+
+            tasks:
+
+                - name: Display variables
+                debug:
+                    msg :  "Installing {{ package_name }} for {{ username }}"
+
+                - name: Display Service
+                debug:
+                    msg: "Service name is {{ service_name }}"
+
+
+     cli execution :  ansible-playbook -i inventory/hosts.ini  playbooks/variable_promptdemo.yml -e "package_name=tomcat username=aayush service_name=tomcatservice"
+          - passing 3 variable values  package_name  username service_name
+
+           - passing json
+             ansible-playbook -i inventory/hosts.ini  playbooks/variable_promptdemo.yml -e '{"package_name":"httpd", "username":"vegeta" , "service_name":"httpdsvc"}'
+
+### Group_vars : variable defined for group of server & Host_vars: variable defined for particular host
+
+      inventory/hosts.ini
+      [webservers]
+        web1
+        web2
+
+      [dbservers]
+        dbserver1
+        dbserver2
+
+    group_vars/webservers.yml
+        portno: 80
+        environment: production
+
+    host_vars/server.yml
+           server_role: frontend
+           server_port: 8080
+
+## conditions when
+
+## Example 1
+
+    ---
+    - name:  Conditional demo
+    hosts: localservers
+    connection: local
+
+    vars:
+        install_nginx: false
+
+    tasks:
+        - name: install nginx if true
+        debug:
+            msg: "installing nginx"
+        when: install_nginx
+
+## example 2
+
+        ---
+        - name: Registered Variable Conditional
+        hosts: localservers
+        connection: local
+        tasks:
+            - name: Check whether a file exists
+            command: ls /etc/hosts
+            register: file_result
+            ignore_errors: yes
+            - name: Display success message
+            debug:
+                msg: "File exists"
+            when: file_result.rc == 0
+            - name: Display failure message
+            debug:
+                msg: "File not exists"
+            when: file_result.rc != 0
+
+## example 3 : multiple condition
+
+       ---
+        - name:  Conditional demo
+        hosts: localservers
+        connection: local
+
+        vars:
+            install_nginx: true
+            yr: 2031
+        tasks:
+            - name: install nginx if true
+            debug:
+                msg: "installing nginx"
+            when:
+                - install_nginx
+                - yr < 2030
+
+## Example 4: failed_when
+
+    ---
+
+- name: Failed When Example
+  hosts: localhost
+  connection: local
+  tasks:
+  - name: Execute command
+    command: echo " Hello Ansible"
+    register: result
+    failed_when: "'Hello' in result.stdout"
+
+# loops
+
+    tasks:
+
+- name: Install packages
+  apt:
+  name: "{{ item }}"
+  state: present
+  loop:
+  - nginx
+  - git
+  - curl
+
+  ## Example 2
+
+  ***
+  - name: create directories
+    hosts: localservers
+    connection: local
+    become: true
+    vars:
+    directories: - /temp/dev - /temp/production - /temp/test
+    tasks: - name: Create directories
+    file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+
+        loop: "{{ directories }}"
+
+  ## Example 3
+
+  ***
+  - name: create directories
+    hosts: localservers
+    connection: local
+    become: true
+    vars:
+    packages: - nginx - git - curl
+    tasks: - name: Install packages
+    apt:
+    name: "{{ item }}"
+    state: present
+    update_cache: yes
+
+            loop: "{{ packages }}"
+
+
+            - name: Display only nginx
+            debug:
+                msg: "selected package is : {{ item }}"
+            loop : "{{ packages }}"
+            when: item == "nginx"
+
+            - name: Display only nginx
+            debug:
+                msg: "selected package is {{ my_index }} : {{ item }}"
+            loop : "{{ packages }}"
+            loop_control:
+                index_var: my_index
+
+# Ansible Handlers : special type of task that execute only when another task notify
+
+        Handlers are commonly used for:
+           -  restarting services
+           -  reload services
+           -  restart nginx after configuration is changes
+
+
+           Task : Copy file  --> Did the file Change?  yes  -->  notify handler
+                             --> Did the file Change?  no   --> skip handler
+
+            ---
+            - name: Ansible Handler Demo
+            hosts: localservers
+            become: yes
+            connection: local
+
+            tasks:
+
+                - name: Create a demo file
+                copy:
+                    content: "Welcome to Ansible Training"
+                    dest: /tmp/demo.txt
+                notify: Restart Demo Service
+
+            handlers:
+
+                - name: Restart Demo Service
+                debug:
+                    msg: "Handler executed because the file changed!"
+
+    run firstime : ansible-playbook -i inventory/hosts.ini  handlers/handlers-demo.yml  -K
+     handler will run
+
+    run secondtime : ansible-playbook -i inventory/hosts.ini  handlers/handlers-demo.yml  -K
+     handler will not run as there is no change in file
